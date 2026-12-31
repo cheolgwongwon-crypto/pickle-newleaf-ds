@@ -1,0 +1,749 @@
+/*
+ * gfx.c - BUG CSI DS portable software renderer (256x192, BGR555)
+ *
+ * Same hardware-free renderer architecture as OMEK DS / TREVOR PET DS:
+ * 5x7 ASCII font + composable Johab Hangul engine (all 11,172 syllables),
+ * circles / ellipses / rounded rects / triangles / gradients, and small
+ * UTF-8 string helpers.  Zero libnds dependency.
+ */
+#include "gfx.h"
+#include "font.h"
+
+/* ------------------------------------------------------------------ colours */
+
+static int clamp5(int v) { return v < 0 ? 0 : (v > 31 ? 31 : v); }
+
+uint16_t gfx_mix(uint16_t a, uint16_t b, int t)
+{
+    int r0 = a & 31, g0 = (a >> 5) & 31, b0 = (a >> 10) & 31;
+    int r1 = b & 31, g1 = (b >> 5) & 31, b1 = (b >> 10) & 31;
+    int r = r0 + ((r1 - r0) * t) / 16;
+    int g = g0 + ((g1 - g0) * t) / 16;
+    int bl = b0 + ((b1 - b0) * t) / 16;
+    return PIX15(clamp5(r), clamp5(g), clamp5(bl));
+}
+
+uint16_t gfx_shade(uint16_t c, int num, int den)
+{
+    if (den == 0) den = 1;
+    int r = ((c & 31) * num) / den;
+    int g = (((c >> 5) & 31) * num) / den;
+    int b = (((c >> 10) & 31) * num) / den;
+    return PIX15(clamp5(r), clamp5(g), clamp5(b));
+}
+
+uint16_t gfx_lerp_rgb(int r0, int g0, int b0, int r1, int g1, int b1, int t, int max)
+{
+    if (max <= 0) max = 1;
+    int r = r0 + ((r1 - r0) * t) / max;
+    int g = g0 + ((g1 - g0) * t) / max;
+    int b = b0 + ((b1 - b0) * t) / max;
+    return PIX15(clamp5(r), clamp5(g), clamp5(b));
+}
+
+/* ------------------------------------------------------------- primitives */
+
+void gfx_clear(uint16_t *fb, uint16_t col)
+{
+    int i;
+    for (i = 0; i < SCREEN_W * SCREEN_H; i++) fb[i] = col;
+}
+
+void gfx_pixel(uint16_t *fb, int x, int y, uint16_t col)
+{
+    if ((unsigned)x < (unsigned)SCREEN_W && (unsigned)y < (unsigned)SCREEN_H)
+        fb[y * SCREEN_W + x] = col;
+}
+
+/* blend one pixel toward col: t = 0 keeps the old pixel, 16 replaces it */
+void gfx_pixel_mix(uint16_t *fb, int x, int y, uint16_t col, int t)
+{
+    if ((unsigned)x >= (unsigned)SCREEN_W || (unsigned)y >= (unsigned)SCREEN_H) return;
+    if (t <= 0) return;
+    if (t >= 16) { fb[y * SCREEN_W + x] = col; return; }
+    fb[y * SCREEN_W + x] = gfx_mix(fb[y * SCREEN_W + x], col, t);
+}
+
+void gfx_hline(uint16_t *fb, int x0, int x1, int y, uint16_t col)
+{
+    if ((unsigned)y >= (unsigned)SCREEN_H) return;
+    if (x0 > x1) { int t = x0; x0 = x1; x1 = t; }
+    if (x0 < 0) x0 = 0;
+    if (x1 > SCREEN_W - 1) x1 = SCREEN_W - 1;
+    if (x0 > x1) return;
+    uint16_t *p = fb + y * SCREEN_W + x0;
+    int n = x1 - x0 + 1;
+    while (n--) *p++ = col;
+}
+
+void gfx_vline(uint16_t *fb, int x, int y0, int y1, uint16_t col)
+{
+    if ((unsigned)x >= (unsigned)SCREEN_W) return;
+    if (y0 > y1) { int t = y0; y0 = y1; y1 = t; }
+    if (y0 < 0) y0 = 0;
+    if (y1 > SCREEN_H - 1) y1 = SCREEN_H - 1;
+    uint16_t *p = fb + y0 * SCREEN_W + x;
+    while (y0++ <= y1) { *p = col; p += SCREEN_W; }
+}
+
+void gfx_fill_rect(uint16_t *fb, int x, int y, int w, int h, uint16_t col)
+{
+    int x0 = x < 0 ? 0 : x;
+    int x1 = x + w - 1; if (x1 > SCREEN_W - 1) x1 = SCREEN_W - 1;
+    int y0 = y < 0 ? 0 : y;
+    int y1 = y + h - 1; if (y1 > SCREEN_H - 1) y1 = SCREEN_H - 1;
+    if (x0 > x1 || y0 > y1) return;
+    int row;
+    for (row = y0; row <= y1; row++) {
+        uint16_t *p = fb + row * SCREEN_W + x0;
+        int n = x1 - x0 + 1;
+        while (n--) *p++ = col;
+    }
+}
+
+void gfx_rect(uint16_t *fb, int x, int y, int w, int h, uint16_t col)
+{
+    if (w <= 0 || h <= 0) return;
+    gfx_hline(fb, x, x + w - 1, y, col);
+    gfx_hline(fb, x, x + w - 1, y + h - 1, col);
+    gfx_vline(fb, x, y, y + h - 1, col);
+    gfx_vline(fb, x + w - 1, y, y + h - 1, col);
+}
+
+void gfx_line(uint16_t *fb, int x0, int y0, int x1, int y1, uint16_t col)
+{
+    int dx = x1 - x0; if (dx < 0) dx = -dx;
+    int dy = y1 - y0; if (dy < 0) dy = -dy;
+    int sx = x0 < x1 ? 1 : -1;
+    int sy = y0 < y1 ? 1 : -1;
+    int err = dx - dy;
+    for (;;) {
+        gfx_pixel(fb, x0, y0, col);
+        if (x0 == x1 && y0 == y1) break;
+        int e2 = err * 2;
+        if (e2 > -dy) { err -= dy; x0 += sx; }
+        if (e2 < dx)  { err += dx; y0 += sy; }
+    }
+}
+
+static int isqrt_i(int v)
+{
+    int s = 0;
+    if (v <= 0) return 0;
+    while ((s + 1) * (s + 1) <= v) s++;
+    return s;
+}
+
+/* horizontal half-width of an ellipse (rx, ry) at vertical offset dy */
+static int ellipse_hw(int rx, int ry, int dy)
+{
+    if (ry <= 0 || rx <= 0) return -1;
+    if (dy < -ry || dy > ry) return -1;
+    int t = ry * ry - dy * dy;
+    if (t < 0) t = 0;
+    return isqrt_i(rx * rx * t) / ry;
+}
+
+void gfx_fill_ellipse(uint16_t *fb, int cx, int cy, int rx, int ry, uint16_t col)
+{
+    int dy;
+    if (rx <= 0 || ry <= 0) return;
+    for (dy = -ry; dy <= ry; dy++) {
+        int hw = ellipse_hw(rx, ry, dy);
+        if (hw < 0) continue;
+        gfx_hline(fb, cx - hw, cx + hw, cy + dy, col);
+    }
+}
+
+void gfx_ellipse_ring(uint16_t *fb, int cx, int cy, int rx, int ry, int thick, uint16_t col)
+{
+    int dy;
+    int irx, iry;
+    if (rx <= 0 || ry <= 0) return;
+    if (thick < 1) thick = 1;
+    irx = rx - thick;
+    iry = ry - thick;
+    for (dy = -ry; dy <= ry; dy++) {
+        int hw = ellipse_hw(rx, ry, dy);
+        int ihw;
+        if (hw < 0) continue;
+        ihw = (irx > 0 && iry > 0) ? ellipse_hw(irx, iry, dy) : -1;
+        if (ihw < 0) {
+            gfx_hline(fb, cx - hw, cx + hw, cy + dy, col);
+        } else if (hw > ihw) {
+            gfx_hline(fb, cx - hw, cx - ihw - 1, cy + dy, col);
+            gfx_hline(fb, cx + ihw + 1, cx + hw, cy + dy, col);
+        }
+    }
+}
+
+void gfx_fill_circle(uint16_t *fb, int cx, int cy, int r, uint16_t col)
+{
+    gfx_fill_ellipse(fb, cx, cy, r, r, col);
+}
+
+void gfx_circle(uint16_t *fb, int cx, int cy, int r, uint16_t col)
+{
+    int x = r, y = 0, err = 1 - r;
+    while (x >= y) {
+        gfx_pixel(fb, cx + x, cy + y, col);
+        gfx_pixel(fb, cx + y, cy + x, col);
+        gfx_pixel(fb, cx - y, cy + x, col);
+        gfx_pixel(fb, cx - x, cy + y, col);
+        gfx_pixel(fb, cx - x, cy - y, col);
+        gfx_pixel(fb, cx - y, cy - x, col);
+        gfx_pixel(fb, cx + y, cy - x, col);
+        gfx_pixel(fb, cx + x, cy - y, col);
+        y++;
+        if (err < 0) err += 2 * y + 1;
+        else { x--; err += 2 * (y - x) + 1; }
+    }
+}
+
+/* horizontal inset of a rounded rectangle row */
+static int rrect_inset(int dy, int h, int r)
+{
+    int d = dy;
+    if (dy >= h - r) d = h - 1 - dy;
+    if (r <= 0 || d >= r) return 0;
+    int a = 2 * (r - d) - 1;
+    int rr = 4 * r * r - a * a;
+    if (rr <= 0) return r;
+    int s = isqrt_i(rr);
+    int inset = r - (s + 1) / 2;
+    return inset < 0 ? 0 : inset;
+}
+
+void gfx_fill_round_rect(uint16_t *fb, int x, int y, int w, int h, int r, uint16_t col)
+{
+    int row;
+    if (w <= 0 || h <= 0) return;
+    if (r > w / 2) r = w / 2;
+    if (r > h / 2) r = h / 2;
+    for (row = 0; row < h; row++) {
+        int in = rrect_inset(row, h, r);
+        gfx_hline(fb, x + in, x + w - 1 - in, y + row, col);
+    }
+}
+
+void gfx_round_rect(uint16_t *fb, int x, int y, int w, int h, int r, uint16_t fill, uint16_t border)
+{
+    int row;
+    if (w <= 0 || h <= 0) return;
+    if (r > w / 2) r = w / 2;
+    if (r > h / 2) r = h / 2;
+    for (row = 0; row < h; row++) {
+        int in = rrect_inset(row, h, r);
+        int xl = x + in, xr = x + w - 1 - in;
+        gfx_hline(fb, xl, xr, y + row, border);
+        if (row > 0 && row < h - 1 && xr - xl >= 2) gfx_hline(fb, xl + 1, xr - 1, y + row, fill);
+    }
+}
+
+/* outline only (no fill) of a rounded rectangle */
+void gfx_round_rect_line(uint16_t *fb, int x, int y, int w, int h, int r, uint16_t border)
+{
+    int row;
+    if (w <= 0 || h <= 0) return;
+    if (r > w / 2) r = w / 2;
+    if (r > h / 2) r = h / 2;
+    for (row = 0; row < h; row++) {
+        int in = rrect_inset(row, h, r);
+        int xl = x + in, xr = x + w - 1 - in;
+        if (row == 0 || row == h - 1) gfx_hline(fb, xl, xr, y + row, border);
+        else { gfx_pixel(fb, xl, y + row, border); gfx_pixel(fb, xr, y + row, border); }
+    }
+}
+
+/* scanline-filled triangle (vertices in any order) */
+void gfx_fill_tri(uint16_t *fb, int x0, int y0, int x1, int y1, int x2, int y2, uint16_t col)
+{
+    int ty, t;
+    int ya, yb, yc, xa, xb, xc;
+    int y;
+    /* sort by y: (xa,ya) top, (xb,yb) middle, (xc,yc) bottom */
+    xa = x0; ya = y0; xb = x1; yb = y1; xc = x2; yc = y2;
+    if (ya > yb) { t = ya; ya = yb; yb = t; t = xa; xa = xb; xb = t; }
+    if (yb > yc) { t = yb; yb = yc; yc = t; t = xb; xb = xc; xc = t; }
+    if (ya > yb) { t = ya; ya = yb; yb = t; t = xa; xa = xb; xb = t; }
+    if (ya == yc) return;
+    for (y = ya; y <= yc; y++) {
+        int xl, xr;
+        /* edge a-c */
+        int xac = xa + (int)((long)(xc - xa) * (y - ya) / (yc - ya));
+        if (y < yb) {
+            if (yb == ya) { xl = xa; xr = xb; }
+            else {
+                int xab = xa + (int)((long)(xb - xa) * (y - ya) / (yb - ya));
+                xl = xab < xac ? xab : xac; xr = xab > xac ? xab : xac;
+            }
+        } else {
+            if (yc == yb) { xl = xb; xr = xc; }
+            else {
+                int xbc = xb + (int)((long)(xc - xb) * (y - yb) / (yc - yb));
+                xl = xbc < xac ? xbc : xac; xr = xbc > xac ? xbc : xac;
+            }
+        }
+        (void)ty;
+        gfx_hline(fb, xl, xr, y, col);
+    }
+}
+
+void gfx_gradient_rect(uint16_t *fb, int x, int y, int w, int h, uint16_t top, uint16_t bottom)
+{
+    int row;
+    for (row = 0; row < h; row++) {
+        int t = h > 1 ? (row * 16) / (h - 1) : 0;
+        gfx_hline(fb, x, x + w - 1, y + row, gfx_mix(top, bottom, t));
+    }
+}
+
+void gfx_round_gradient(uint16_t *fb, int x, int y, int w, int h, int r, uint16_t top, uint16_t bot, uint16_t border)
+{
+    int row;
+    if (w <= 0 || h <= 0) return;
+    if (r > w / 2) r = w / 2;
+    if (r > h / 2) r = h / 2;
+    for (row = 0; row < h; row++) {
+        int in = rrect_inset(row, h, r);
+        int xl = x + in, xr = x + w - 1 - in;
+        int t = h > 1 ? (row * 16) / (h - 1) : 0;
+        gfx_hline(fb, xl, xr, y + row, border);
+        if (row > 0 && row < h - 1 && xr - xl >= 2)
+            gfx_hline(fb, xl + 1, xr - 1, y + row, gfx_mix(top, bot, t));
+    }
+}
+
+/* darken a rectangle toward black (t = 0..16); used for result overlay curtains */
+void gfx_dim_rect(uint16_t *fb, int x, int y, int w, int h, int t)
+{
+    int x0 = x < 0 ? 0 : x;
+    int x1 = x + w - 1; if (x1 > SCREEN_W - 1) x1 = SCREEN_W - 1;
+    int y0 = y < 0 ? 0 : y;
+    int y1 = y + h - 1; if (y1 > SCREEN_H - 1) y1 = SCREEN_H - 1;
+    int px, py;
+    for (py = y0; py <= y1; py++) {
+        for (px = x0; px <= x1; px++) {
+            uint16_t c = fb[py * SCREEN_W + px];
+            int r = c & 31, g = (c >> 5) & 31, b = (c >> 10) & 31;
+            r = r - (r * t) / 16; g = g - (g * t) / 16; b = b - (b * t) / 16;
+            fb[py * SCREEN_W + px] = (uint16_t)(0x8000u | (uint16_t)r | ((uint16_t)g << 5) | ((uint16_t)b << 10));
+        }
+    }
+}
+
+/* 4-point sparkle star of radius r */
+void gfx_star4(uint16_t *fb, int cx, int cy, int r, uint16_t col)
+{
+    int i;
+    if (r < 1) r = 1;
+    gfx_hline(fb, cx - r, cx + r, cy, col);
+    gfx_vline(fb, cx, cy - r, cy + r, col);
+    for (i = 1; i <= r / 2; i++) {
+        gfx_pixel(fb, cx + i, cy + i, col);
+        gfx_pixel(fb, cx - i, cy + i, col);
+        gfx_pixel(fb, cx + i, cy - i, col);
+        gfx_pixel(fb, cx - i, cy - i, col);
+    }
+    gfx_pixel(fb, cx, cy, 0x8000u | 0x7FFFu);
+}
+
+/* ------------------------------------------------------------------- text */
+
+#include "font_kr.h"
+
+/* ---- tiny UTF-8 decoder -------------------------------------------------
+ * Valid 1..4 byte sequences are decoded to their code point.  A malformed
+ * byte is consumed alone and reported as '?' so the renderer never stops. */
+static int utf8_next(const char **pp)
+{
+    const unsigned char *p = (const unsigned char *)*pp;
+    int cp, len;
+
+    if (p[0] < 0x80u) {
+        *pp += 1;
+        return (int)p[0];
+    }
+    if ((p[0] & 0xE0u) == 0xC0u && (p[1] & 0xC0u) == 0x80u) {
+        cp = ((p[0] & 0x1Fu) << 6) | (p[1] & 0x3Fu);
+        len = 2;
+    } else if ((p[0] & 0xF0u) == 0xE0u && (p[1] & 0xC0u) == 0x80u &&
+               (p[2] & 0xC0u) == 0x80u) {
+        cp = ((p[0] & 0x0Fu) << 12) | ((p[1] & 0x3Fu) << 6) | (p[2] & 0x3Fu);
+        len = 3;
+    } else if ((p[0] & 0xF8u) == 0xF0u && (p[1] & 0xC0u) == 0x80u &&
+               (p[2] & 0xC0u) == 0x80u && (p[3] & 0xC0u) == 0x80u) {
+        cp = ((p[0] & 0x07u) << 18) | ((p[1] & 0x3Fu) << 12) |
+             ((p[2] & 0x3Fu) << 6) | (p[3] & 0x3Fu);
+        len = 4;
+    } else {
+        *pp += 1;
+        return '?';
+    }
+    *pp += len;
+    return cp;
+}
+
+/* ---- Johab Hangul composition (all 11,172 modern syllables) ------------
+ * U+AC00..U+D7A3 -> (cho 0..18, jung 0..20, jong 0..27); the vowel picks a
+ * layout orientation (0 vertical, 1 horizontal, 2 compound) and whether a
+ * final consonant exists compresses the upper part to leave the jong zone.
+ * The composed glyph is simply cho_rows | jung_rows | jong_rows. */
+int gfx_kr_compose(uint32_t cp, uint16_t rows[10])
+{
+    int s, cho, jung, jong, wj, orient, sub, style, y;
+    const uint16_t *a, *b, *c;
+
+    if (cp < 0xAC00u || cp > 0xD7A3u) return 0;
+    s = (int)(cp - 0xAC00u);
+    cho = s / 588;
+    jung = (s % 588) / 28;
+    jong = s % 28;
+    wj = jong ? 1 : 0;
+
+    switch (jung) {
+        case 0:  orient = 0; sub = 0; break;  /* ㅏ */
+        case 1:  orient = 0; sub = 1; break;  /* ㅐ */
+        case 2:  orient = 0; sub = 2; break;  /* ㅑ */
+        case 3:  orient = 0; sub = 3; break;  /* ㅒ */
+        case 4:  orient = 0; sub = 4; break;  /* ㅓ */
+        case 5:  orient = 0; sub = 5; break;  /* ㅔ */
+        case 6:  orient = 0; sub = 6; break;  /* ㅕ */
+        case 7:  orient = 0; sub = 7; break;  /* ㅖ */
+        case 20: orient = 0; sub = 8; break;  /* ㅣ */
+        case 8:  orient = 1; sub = 0; break;  /* ㅗ */
+        case 12: orient = 1; sub = 1; break;  /* ㅛ */
+        case 13: orient = 1; sub = 2; break;  /* ㅜ */
+        case 17: orient = 1; sub = 3; break;  /* ㅠ */
+        case 18: orient = 1; sub = 4; break;  /* ㅡ */
+        case 9:  orient = 2; sub = 0; break;  /* ㅘ */
+        case 10: orient = 2; sub = 1; break;  /* ㅙ */
+        case 11: orient = 2; sub = 2; break;  /* ㅚ */
+        case 14: orient = 2; sub = 3; break;  /* ㅝ */
+        case 15: orient = 2; sub = 4; break;  /* ㅞ */
+        case 16: orient = 2; sub = 5; break;  /* ㅟ */
+        default: orient = 2; sub = 6; break;  /* ㅢ */
+    }
+    style = orient * 2 + wj;
+    a = kr_cho[style][cho];
+    if (orient == 0)      b = kr_jung_v[wj][sub];
+    else if (orient == 1) b = kr_jung_h[wj][sub];
+    else                  b = kr_jung_c[wj][sub];
+    c = jong ? kr_jong[jong - 1] : 0;
+    for (y = 0; y < 10; y++)
+        rows[y] = (uint16_t)(a[y] | b[y] | (c ? c[y] : 0));
+    return 1;
+}
+
+int gfx_jamo_index(uint32_t cp)
+{
+    int i;
+    for (i = 0; i < KR_JAMO_COUNT; i++) if (kr_jamo_cp[i] == cp) return i;
+    return -1;
+}
+
+/* typographic symbols drawn with a clean 5x7 ASCII stand-in (never tofu) */
+static char cp_alias(int cp)
+{
+    switch (cp) {
+        case 0x2605: case 0x2606: return '*';   /* ★ ☆ */
+        case 0x25B6: case 0x25B8: case 0x2192: return '>'; /* ▶ ▸ → */
+        case 0x25C0: case 0x2190: return '<';   /* ◀ ← */
+        case 0x25BC: case 0x2193: return 'v';   /* ▼ ↓ */
+        case 0x25B2: case 0x2191: return '^';   /* ▲ ↑ */
+        case 0x2194: return '~';                /* ↔ */
+        case 0x2195: return '!';                /* ↕ */
+        case 0x2026: return '.';                /* … */
+        case 0x2014: case 0x2013: return '-';   /* — – */
+        case 0x300C: return '[';                /* 「 */
+        case 0x300D: return ']';                /* 」 */
+        case 0x00D7: return 'x';                /* × */
+        default: return 0;
+    }
+}
+
+int gfx_glyph_exists(uint32_t cp)
+{
+    if (cp >= 0x20u && cp <= 0x7Eu) return 1;
+    if (cp >= 0xAC00u && cp <= 0xD7A3u) return 1;
+    if (gfx_jamo_index(cp) >= 0 || cp == 0x00B7u || cp == 0x2665u || cp == 0x2764u) return 1;
+    if (cp_alias((int)cp)) return 1;
+    return 0;
+}
+
+int gfx_utf8_count(const char *s)
+{
+    int n = 0;
+    while (*s) {
+        (void)utf8_next(&s);
+        n++;
+    }
+    return n;
+}
+
+/* ---- glyph blitting ----------------------------------------------------- */
+
+static void glyph_draw(uint16_t *fb, int x, int y, char c, uint16_t col, int s)
+{
+    int idx = (unsigned char)c - FONT_FIRST_CHAR;
+    if (idx < 0 || idx > FONT_LAST_CHAR - FONT_FIRST_CHAR) return;
+    if (c == ' ') return;
+    const uint8_t *g = font5x7[idx];
+    int cx, cy;
+    for (cx = 0; cx < 5; cx++) {
+        uint8_t bits = g[cx];
+        if (!bits) continue;
+        for (cy = 0; cy < 7; cy++) {
+            if (bits & (1u << cy)) {
+                int px = x + cx * s, py = y + cy * s;
+                if (s == 1) gfx_pixel(fb, px, py, col);
+                else gfx_fill_rect(fb, px, py, s, s, col);
+            }
+        }
+    }
+}
+
+/* draw a 10x10 Johab mask: top-left at (x, ytop), each bit scaled to s x s.
+ * Hangul glyphs are placed at ytop = y - 3*s so their baseline (row 9 of the
+ * 10x10 box) lands on the same row as the 5x7 ASCII baseline (row 6). */
+static void mask10_draw(uint16_t *fb, int x, int ytop, const uint16_t rows[10],
+                        uint16_t col, int s)
+{
+    int rx, ry;
+    for (ry = 0; ry < 10; ry++) {
+        uint16_t bits = rows[ry];
+        if (!bits) continue;
+        for (rx = 0; rx < 10; rx++) {
+            if (bits & (1u << rx)) {
+                int px = x + rx * s, py = ytop + ry * s;
+                if (s == 1) gfx_pixel(fb, px, py, col);
+                else gfx_fill_rect(fb, px, py, s, s, col);
+            }
+        }
+    }
+}
+
+void gfx_jamo_big(uint16_t *fb, int x, int y, int jamo, int scale, uint16_t col, uint16_t outline)
+{
+    int rx, ry, ox, oy;
+    const uint16_t *rows;
+    if (jamo < 0 || jamo >= KR_JAMO_COUNT) return;
+    if (scale < 1) scale = 1;
+    rows = kr_jamo_single[jamo];
+    if (outline) {
+        int t = (scale >= 4) ? 2 : 1;
+        for (oy = -t; oy <= t; oy++) {
+            for (ox = -t; ox <= t; ox++) {
+                if (!ox && !oy) continue;
+                for (ry = 0; ry < 10; ry++) {
+                    uint16_t bits = rows[ry];
+                    if (!bits) continue;
+                    for (rx = 0; rx < 10; rx++) {
+                        if (bits & (1u << rx))
+                            gfx_fill_rect(fb, x + rx * scale + ox, y + ry * scale + oy, scale, scale, outline);
+                    }
+                }
+            }
+        }
+    }
+    for (ry = 0; ry < 10; ry++) {
+        uint16_t bits = rows[ry];
+        if (!bits) continue;
+        for (rx = 0; rx < 10; rx++) {
+            if (bits & (1u << rx))
+                gfx_fill_rect(fb, x + rx * scale, y + ry * scale, scale, scale, col);
+        }
+    }
+}
+
+static int cp_advance(int cp, int scale)
+{
+    if (cp >= 0x20 && cp <= 0x7E) return 6 * scale;
+    if (cp >= 0xAC00 && cp <= 0xD7A3) return KR_GLYPH_ADV * scale;
+    if (cp == 0x00B7 || cp == 0x2665 || cp == 0x2764) return KR_GLYPH_ADV * scale;
+    if (cp_alias(cp)) return 6 * scale;
+    {
+        uint32_t u = (uint32_t)cp;
+        int i;
+        for (i = 0; i < KR_JAMO_COUNT; i++) if (kr_jamo_cp[i] == u) return KR_GLYPH_ADV * scale;
+    }
+    return 6 * scale; /* unknown -> '?' fallback */
+}
+
+static void cp_draw(uint16_t *fb, int x, int y, int cp, uint16_t col, int s)
+{
+    if (cp >= 0x20 && cp <= 0x7E) {
+        glyph_draw(fb, x, y, (char)cp, col, s);
+        return;
+    }
+    if (cp >= 0xAC00 && cp <= 0xD7A3) {
+        uint16_t rows[10];
+        gfx_kr_compose((uint32_t)cp, rows);
+        mask10_draw(fb, x, y - 3 * s, rows, col, s);
+        return;
+    }
+    if (cp == 0x00B7) {
+        mask10_draw(fb, x, y - 3 * s, kr_middot, col, s);
+        return;
+    }
+    if (cp == 0x2665 || cp == 0x2764) {
+        mask10_draw(fb, x, y - 3 * s, kr_heart, col, s);
+        return;
+    }
+    if (cp_alias(cp)) {
+        glyph_draw(fb, x, y, cp_alias(cp), col, s);
+        return;
+    }
+    {
+        uint32_t u = (uint32_t)cp;
+        int i;
+        for (i = 0; i < KR_JAMO_COUNT; i++) {
+            if (kr_jamo_cp[i] == u) {
+                mask10_draw(fb, x, y - 3 * s, kr_jamo_single[i], col, s);
+                return;
+            }
+        }
+    }
+    glyph_draw(fb, x, y, '?', col, s); /* never shows a tofu box */
+}
+
+int gfx_text_width(const char *s, int scale)
+{
+    int total = 0, n = 0;
+    if (scale < 1) scale = 1;
+    while (*s) {
+        int cp = utf8_next(&s);
+        total += cp_advance(cp, scale);
+        n++;
+    }
+    if (n <= 0) return 0;
+    return total - scale;
+}
+
+void gfx_text(uint16_t *fb, int x, int y, const char *s, uint16_t col, int scale)
+{
+    if (scale < 1) scale = 1;
+    while (*s) {
+        int cp = utf8_next(&s);
+        cp_draw(fb, x, y, cp, col, scale);
+        x += cp_advance(cp, scale);
+    }
+}
+
+void gfx_text_shadow(uint16_t *fb, int x, int y, const char *s, uint16_t col, uint16_t shadow, int scale)
+{
+    int off = scale > 1 ? scale : 1;
+    gfx_text(fb, x + off, y + off, s, shadow, scale);
+    gfx_text(fb, x, y, s, col, scale);
+}
+
+void gfx_text_center(uint16_t *fb, int cx, int y, const char *s, uint16_t col, int scale)
+{
+    int w = gfx_text_width(s, scale);
+    gfx_text(fb, cx - w / 2, y, s, col, scale);
+}
+
+void gfx_text_center_shadow(uint16_t *fb, int cx, int y, const char *s, uint16_t col, uint16_t shadow, int scale)
+{
+    int w = gfx_text_width(s, scale);
+    gfx_text_shadow(fb, cx - w / 2, y, s, col, shadow, scale);
+}
+
+void gfx_text_right(uint16_t *fb, int xr, int y, const char *s, uint16_t col, int scale)
+{
+    int w = gfx_text_width(s, scale);
+    gfx_text(fb, xr - w, y, s, col, scale);
+}
+
+/* ----------------------------------------------------------- string utils */
+
+int str_len(const char *s)
+{
+    int n = 0;
+    while (s[n]) n++;
+    return n;
+}
+
+/* byte length of the UTF-8 sequence starting at s (1 for malformed) */
+static int utf8_seq_bytes(const char *s)
+{
+    const unsigned char c = (unsigned char)s[0];
+    int len, i;
+    if (c < 0x80u) return 1;
+    if ((c & 0xE0u) == 0xC0u) len = 2;
+    else if ((c & 0xF0u) == 0xE0u) len = 3;
+    else if ((c & 0xF8u) == 0xF0u) len = 4;
+    else return 1;
+    for (i = 1; i < len; i++) {
+        if ((s[i] & 0xC0u) != 0x80u) return 1; /* truncated sequence */
+    }
+    return len;
+}
+
+/* copy whole UTF-8 sequences only: never cuts a Korean glyph in half */
+void str_copy(char *dst, const char *src)
+{
+    int n = 0;
+    while (*src && n < SBUF_CAP - 1) {
+        int len = utf8_seq_bytes(src);
+        if (n + len > SBUF_CAP - 1) break;
+        while (len--) dst[n++] = *src++;
+    }
+    dst[n] = 0;
+}
+
+void str_cat(char *dst, const char *src)
+{
+    int n = str_len(dst);
+    while (*src && n < SBUF_CAP - 1) {
+        int len = utf8_seq_bytes(src);
+        if (n + len > SBUF_CAP - 1) break;
+        while (len--) dst[n++] = *src++;
+    }
+    dst[n] = 0;
+}
+
+static void cat_uint(char *dst, unsigned int v)
+{
+    char tmp[12];
+    int n = 0;
+    if (v == 0) tmp[n++] = '0';
+    while (v > 0 && n < 11) { tmp[n++] = (char)('0' + (v % 10)); v /= 10; }
+    while (n > 0) {
+        char s[2]; s[0] = tmp[--n]; s[1] = 0;
+        str_cat(dst, s);
+    }
+}
+
+void str_cat_int(char *dst, int v)
+{
+    if (v < 0) { str_cat(dst, "-"); cat_uint(dst, (unsigned int)(-v)); }
+    else cat_uint(dst, (unsigned int)v);
+}
+
+void str_cat_comma(char *dst, int v)
+{
+    char tmp[16];
+    int n = 0;
+    unsigned int u;
+    if (v < 0) { str_cat(dst, "-"); u = (unsigned int)(-v); }
+    else u = (unsigned int)v;
+    if (u == 0) tmp[n++] = '0';
+    while (u > 0 && n < 15) { tmp[n++] = (char)('0' + (u % 10)); u /= 10; }
+    int i;
+    for (i = n - 1; i >= 0; i--) {
+        char s[2]; s[0] = tmp[i]; s[1] = 0;
+        str_cat(dst, s);
+        if (i > 0 && (i % 3) == 0) str_cat(dst, ",");
+    }
+}
+
+void str_cat_time(char *dst, int cs)
+{
+    if (cs < 0) cs = 0;
+    str_cat_int(dst, cs / 100);
+    str_cat(dst, ".");
+    int frac = cs % 100;
+    if (frac < 10) str_cat(dst, "0");
+    str_cat_int(dst, frac);
+}

@@ -1,0 +1,18 @@
+# host build artifacts
+preview
+preview.exe
+preview_ubsan
+*.o
+.main_check.o
+main_check.o
+
+# devkitARM build products
+build/
+*.elf
+*.ds.gba
+*.map
+*.nds
+*.nds.sha256
+
+# raw screenshots (PNG copies are tracked)
+shots/*.ppm
