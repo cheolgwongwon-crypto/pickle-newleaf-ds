@@ -497,8 +497,8 @@ static void draw_sign(int x, int z, int y)
 {
     box_lit(x - 40, y, z - 40, x + 40, y + 440, z + 40, 126, 88, 54);
     box_lit(x - 280, y + 420, z - 36, x + 280, y + 760, z + 36, 226, 190, 130);
-    front_quad(x - 210, x + 210, y + 560, y + 590, z + 44, 118, 82, 48);
-    front_quad(x - 210, x + 120, y + 500, y + 530, z + 44, 118, 82, 48);
+    front_quad(x - 210, x + 210, y + 560, y + 590, z + 76, 118, 82, 48);
+    front_quad(x - 210, x + 120, y + 500, y + 530, z + 76, 118, 82, 48);
 }
 
 static void draw_flower(int x, int z, int y, int state, int color)
@@ -508,7 +508,7 @@ static void draw_flower(int x, int z, int y, int state, int color)
         int c = color & 3;
         front_quad(x - 60, x + 60, y, y + 470, z + 4, 76, 176, 84);
         quad_emis(fc[c][0], fc[c][1], fc[c][2], x - 230, x + 230, y + 380, y + 760, z + 8);
-        front_quad(x - 50, x + 50, y + 520, y + 700, z + 10, 255, 236, 140);
+        front_quad(x - 50, x + 50, y + 520, y + 700, z + 36, 255, 236, 140);
         add_shadow(x, z, 260);
     } else {
         front_quad(x - 90, x + 90, y, y + 260, z + 4, 112, 202, 112);
@@ -557,12 +557,12 @@ static void house_body(int x0, int x1, int zb, int zf, int y0, int wh, int rh,
     box_lit(x0, y0, zb, x1, y0 + wh, zf, wr, wg, wb);
     if (ped) roof_pediment(x0, x1, zb, zf, y0 + wh, y0 + wh + rh, 220, rr, rg, rb, wr, wg, wb);
     else roof_gable(x0, x1, zb, zf, y0 + wh, y0 + wh + rh, 220, rr, rg, rb, wr, wg, wb);
-    door_front(xc, y0, zf + 8, 330, 880);
+    door_front(xc, y0, zf + 48, 330, 880);
     {
         int wy = y0 + wh - 780;
         if (x1 - x0 >= 3600) {
-            window_front(xc - 1080, wy, zf + 8, 300, 320, night);
-            window_front(xc + 1080, wy, zf + 8, 300, 320, night);
+            window_front(xc - 1080, wy, zf + 48, 300, 320, night);
+            window_front(xc + 1080, wy, zf + 48, 300, 320, night);
         }
     }
     add_shadow(xc, zc, ((x1 - x0) >> 1) + 260);
@@ -588,13 +588,13 @@ static void draw_building(const Game *g, const StructDef *sd, int night, int fra
             box_lit(xc - 900, ty0, zc - 650, xc + 900, ty0 + 1900, zc + 650, 246, 236, 212);
             pyr_lit(xc, ty0 + 1900, zc, ty0 + 2900, 1150, 72, 96, 162);
             /* clock face + hands (emissive) */
-            quad_emis(252, 246, 224, xc - 430, xc + 430, ty0 + 740, ty0 + 1600, zc + 658);
-            quad_emis(60, 50, 64, xc - 42, xc + 42, ty0 + 1120, ty0 + 1560, zc + 666);
-            quad_emis(60, 50, 64, xc - 42, xc + 250, ty0 + 1080, ty0 + 1150, zc + 666);
+            quad_emis(252, 246, 224, xc - 430, xc + 430, ty0 + 740, ty0 + 1600, zc + 700);
+            quad_emis(60, 50, 64, xc - 42, xc + 42, ty0 + 1120, ty0 + 1560, zc + 708);
+            quad_emis(60, 50, 64, xc - 42, xc + 250, ty0 + 1080, ty0 + 1150, zc + 708);
             /* flag pole + flag */
             box_lit(xc - 30, ty0 + 2850, zc - 30, xc + 30, ty0 + 3700, zc + 30, 214, 218, 228);
-            quad_emis(228, 66, 60, xc + 30, xc + 660, ty0 + 3380, ty0 + 3660, zc + 44);
-            quad_emis(228, 66, 60, xc - 660, xc - 30, ty0 + 3380, ty0 + 3660, zc - 44);
+            quad_emis(228, 66, 60, xc + 30, xc + 660, ty0 + 3380, ty0 + 3660, zc + 70);
+            quad_emis(228, 66, 60, xc - 660, xc - 30, ty0 + 3380, ty0 + 3660, zc - 70);
             /* front steps */
             box_lit(xc - 900, y0, zf, xc + 900, y0 + 190, zf + 360, 208, 204, 190);
             add_shadow(xc, zc, bw / 2 + 500);
@@ -643,7 +643,7 @@ static void draw_building(const Game *g, const StructDef *sd, int night, int fra
             else if (tier == 3) { mr = 208; mg = 62; mb = 112; }
             house_body(x0, x1, zb, zf, y0, wh, 1300, 242, 234, 222, mr, mg, mb, night, 0);
             quad_emis(mr + 20 > 255 ? 255 : mr + 20, mg + 20 > 255 ? 255 : mg + 20, mb + 20 > 255 ? 255 : mb + 20,
-                      xc - 800, xc + 800, y0 + wh - 330, y0 + wh - 60, zf + 10);
+                      xc - 800, xc + 800, y0 + wh - 330, y0 + wh - 60, zf + 52);
             break; }
         case STR_MUSEUM: {
             int k;
@@ -674,7 +674,7 @@ static void draw_building(const Game *g, const StructDef *sd, int night, int fra
             int b0 = c == 0 ? 64 : (c == 1 ? 140 : 74);
             box_lit(x0 + 120, y0, zb + 120, x1 - 120, y0 + 1700, zf - 120, 216, 184, 132);
             pyr_lit(xc, y0 + 1700, zc, y0 + 2720, 1420, r0, g0, b0);
-            quad_emis(64, 46, 42, xc - 420, xc + 420, y0, y0 + 780, zf - 110);
+            quad_emis(64, 46, 42, xc - 420, xc + 420, y0, y0 + 780, zf - 68);
             add_shadow(xc, zc, 1150);
             break; }
         case STR_STAND: {
@@ -720,8 +720,8 @@ static void draw_pwp_kind(int kind, int x, int z, int night, int frames)
             box_lit(x - 70, y, z - 70, x + 70, y + 2250, z + 70, 64, 68, 84);
             box_lit(x - 230, y + 2250, z - 230, x + 230, y + 2720, z + 230, 255, 236, 150);
             if (night) {
-                quad_emis(255, 240, 160, x - 250, x + 250, y + 2240, y + 2730, z + 236);
-                quad_emis(255, 240, 160, x - 250, x + 250, y + 2240, y + 2730, z - 236);
+                quad_emis(255, 240, 160, x - 250, x + 250, y + 2240, y + 2730, z + 290);
+                quad_emis(255, 240, 160, x - 250, x + 250, y + 2240, y + 2730, z - 290);
                 add_glow_bb(x, y + 2480, z, 900, 255, 220, 120);
             }
             break; }
@@ -741,7 +741,7 @@ static void draw_pwp_kind(int kind, int x, int z, int night, int frames)
                 int fx = x + ((k & 1) ? 620 : -620), fz = z + ((k & 2) ? 620 : -620);
                 box_lit(fx - 220, y + 520, fz - 220, fx + 220, y + 760, fz + 220, fc[k][0], fc[k][1], fc[k][2]);
             }
-            quad_emis(250, 250, 250, x - 420, x + 420, y + 540, y + 660, z + 1060);
+            quad_emis(250, 250, 250, x - 420, x + 420, y + 540, y + 660, z + 1104);
             quad_emis(60, 50, 70, x - 36, x + 36, y + 600, y + 900, z + 640);
             quad_emis(60, 50, 70, x - 36, x + 300, y + 660, y + 730, z + 640);
             add_shadow(x, z, 1800);
@@ -769,19 +769,19 @@ static void draw_pwp_kind(int kind, int x, int z, int night, int frames)
             box_lit(x - 700, y + 620, z - 700, x + 700, y + 1250, z + 700, 222, 74, 62);
             box_lit(x - 620, y + 1250, z - 620, x + 620, y + 2350, z + 620, 244, 242, 232);
             box_lit(x - 520, y + 2350, z - 520, x + 520, y + 3350, z + 520, 250, 240, 170);
-            quad_emis(255, 244, 160, x - 380, x + 380, y + 2560, y + 3160, z + 524);
-            quad_emis(255, 244, 160, x - 380, x + 380, y + 2560, y + 3160, z - 524);
+            quad_emis(255, 244, 160, x - 380, x + 380, y + 2560, y + 3160, z + 580);
+            quad_emis(255, 244, 160, x - 380, x + 380, y + 2560, y + 3160, z - 580);
             pyr_lit(x, y + 3350, z, y + 4020, 660, 222, 74, 62);
             add_glow_quad(x, ly - 170, z, x, ly + 170, z, fx, ly + 950, fz, fx, ly - 950, fz, 255, 246, 180);
             add_glow_quad(x - pxn, ly, z - pzn, x + pxn, ly, z + pzn,
                           fx + pxf, ly, fz + pzf, fx - pxf, ly, fz - pzf, 255, 244, 170);
-            add_glow_bb(x, ly, z, 720, 255, 240, 160);
+            add_glow_bb(x, ly, z + 600, 760, 255, 240, 160);
             add_shadow(x, z, 1700);
             break; }
         case PWP_BELL: {
             box_lit(x - 800, y, z - 800, x + 800, y + 2350, z + 800, 212, 204, 188);
-            quad_emis(46, 42, 60, x - 330, x + 330, y, y + 1080, z + 806);
-            quad_emis(250, 206, 84, x - 260, x + 260, y + 1240, y + 1760, z + 812);
+            quad_emis(46, 42, 60, x - 330, x + 330, y, y + 1080, z + 860);
+            quad_emis(250, 206, 84, x - 260, x + 260, y + 1240, y + 1760, z + 872);
             pyr_lit(x, y + 2350, z, y + 3380, 1150, 244, 196, 72);
             box_lit(x - 40, y + 3300, z - 40, x + 40, y + 3950, z + 40, 250, 216, 96);
             add_glow_bb(x, y + 3500, z, 620, 255, 226, 130);
@@ -817,14 +817,14 @@ static void draw_player(const Game *g)
     box_lit(x - 760, y + 1460 + bob, z - 560, x + 760, y + 2250 + bob, z + 560, 246, 214, 172);
     /* eyes on the facing side */
     if (dir == 0) {
-        quad_emis(48, 38, 44, x - 430, x - 250, y + 1760 + bob, y + 1960 + bob, z + 566);
-        quad_emis(48, 38, 44, x + 250, x + 430, y + 1760 + bob, y + 1960 + bob, z + 566);
+        quad_emis(48, 38, 44, x - 430, x - 250, y + 1760 + bob, y + 1960 + bob, z + 604);
+        quad_emis(48, 38, 44, x + 250, x + 430, y + 1760 + bob, y + 1960 + bob, z + 604);
     } else if (dir == 2) {
-        quad_emis(48, 38, 44, x - 766, y + 1760 + bob, y + 1960 + bob, z - 300, z - 60);
-        quad_emis(48, 38, 44, x - 766, y + 1760 + bob, y + 1960 + bob, z + 60, z + 300);
+        quad_emis(48, 38, 44, x - 804, y + 1760 + bob, y + 1960 + bob, z - 300, z - 60);
+        quad_emis(48, 38, 44, x - 804, y + 1760 + bob, y + 1960 + bob, z + 60, z + 300);
     } else if (dir == 3) {
-        quad_emis(48, 38, 44, x + 766, y + 1760 + bob, y + 1960 + bob, z - 300, z - 60);
-        quad_emis(48, 38, 44, x + 766, y + 1760 + bob, y + 1960 + bob, z + 60, z + 300);
+        quad_emis(48, 38, 44, x + 804, y + 1760 + bob, y + 1960 + bob, z - 300, z - 60);
+        quad_emis(48, 38, 44, x + 804, y + 1760 + bob, y + 1960 + bob, z + 60, z + 300);
     }
     /* hat (brim + crown + band) or hair */
     if (g->hat != 0) {
@@ -1214,6 +1214,7 @@ void gx3d_render(const Game *g)
     glBegin(GL_QUADS);
     draw_actors_tex(g);
     glEnd();
+    glBindTexture(0, 0);   /* shadows/glows are untextured (may inherit the sprite texture otherwise) */
 
     /* ================= translucent ground shadows ================= */
     if (sh_n > 0) {
@@ -1222,8 +1223,6 @@ void gx3d_render(const Game *g)
         emit_shadows();
         glEnd();
     }
-    /* DEBUG: big translucent red probe quad in front of the player */
-    add_glow_bb((g->px - cxp) * PXQ, 2000 + bend_q((g->py - cyp) * PXQ - 2048), (g->py - cyp) * PXQ - 2048, 1800, 255, 0, 0);
     /* ================= translucent glows / lighthouse beam ================= */
     if (glw_n > 0) {
         glPolyFmt(POLY_ALPHA(14) | POLY_CULL_NONE | POLY_ID(1));
