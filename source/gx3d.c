@@ -1091,10 +1091,9 @@ void gx3d_render(const Game *g)
     /* HUD overlay -> GL_RGBA texture rows 0..191 */
     render_world_hud(g, hud_buf);
     hud_prompt(g, hud_buf);
-    if (tex_vram) {
-        DC_FlushRange(hud_buf, 256 * 192 * 2);
-        dmaCopyWords(3, hud_buf, tex_vram, 256 * 192 * 2);
-    }
+    glBindTexture(0, tex_id);
+    glTexImage2D(0, 0, GL_RGBA, TEXTURE_SIZE_256, TEXTURE_SIZE_256, 0, TEXGEN_OFF, hud_buf);
+    glBindTexture(0, 0);
 
     /* ---- 3D state ---- */
     glViewport(0, 0, 255, 191);
@@ -1291,24 +1290,16 @@ void gx3d_enter(void)
         glBindTexture(0, tex_id);
         memset(hud_buf, 0, sizeof(hud_buf));
         build_atlas();
-        glTexImage2D(0, 0, GL_RGBA, TEXTURE_SIZE_256, TEXTURE_SIZE_256, 0, TEXGEN_OFF, NULL);
+        glTexImage2D(0, 0, GL_RGBA, TEXTURE_SIZE_256, TEXTURE_SIZE_256, 0, TEXGEN_OFF, hud_buf);
         tex_vram = (u16 *)glGetTexturePointer(tex_id);
-        if (tex_vram) {
-            DC_FlushRange(hud_buf, sizeof(hud_buf));
-            dmaCopyWords(3, hud_buf, tex_vram, sizeof(hud_buf));
-        }
         gx_ready = 1;
     } else {
         /* bank A was the 2D bitmap while the title/cutscene was up: re-upload */
         glBindTexture(0, tex_id);
-        glTexImage2D(0, 0, GL_RGBA, TEXTURE_SIZE_256, TEXTURE_SIZE_256, 0, TEXGEN_OFF, NULL);
-        tex_vram = (u16 *)glGetTexturePointer(tex_id);
         memset(hud_buf, 0, sizeof(hud_buf));
         build_atlas();
-        if (tex_vram) {
-            DC_FlushRange(hud_buf, sizeof(hud_buf));
-            dmaCopyWords(3, hud_buf, tex_vram, sizeof(hud_buf));
-        }
+        glTexImage2D(0, 0, GL_RGBA, TEXTURE_SIZE_256, TEXTURE_SIZE_256, 0, TEXGEN_OFF, hud_buf);
+        tex_vram = (u16 *)glGetTexturePointer(tex_id);
     }
     cam_init = 0;
     last_zone = -1;
