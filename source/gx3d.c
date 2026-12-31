@@ -1224,7 +1224,7 @@ void gx3d_render(const Game *g)
     }
     /* ================= translucent glows / lighthouse beam ================= */
     if (glw_n > 0) {
-        glPolyFmt(POLY_ALPHA(14) | POLY_CULL_NONE | POLY_ID(1));
+        glPolyFmt(POLY_ALPHA(31) | POLY_CULL_NONE | POLY_ID(1));
         glBegin(GL_QUADS);
         emit_glows();
         glEnd();
