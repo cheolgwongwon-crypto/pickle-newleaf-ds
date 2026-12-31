@@ -1,5 +1,5 @@
 /*
- * game.h - PICKLE FOREST: NEW LEAF DS (튀어나와요 피클의 숲 DS) v1.0.0
+ * game.h - PICKLE FOREST: NEW LEAF DS+ (튀어나와요 피클의 숲 DS+) v1.1.0
  *
  * A deep ~35 minute Nintendo DS / DSi life-sim RPG inspired by Animal
  * Crossing: New Leaf, starring the 14 Korean-consonant Pickles and the

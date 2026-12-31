@@ -1,5 +1,5 @@
 /*
- * main.c - PICKLE FOREST: NEW LEAF DS (튀어나와요 피클의 숲 DS) v1.0.0
+ * main.c - PICKLE FOREST: NEW LEAF DS+ (튀어나와요 피클의 숲 DS+) v1.1.0 - GX hardware 3D
  *          Nintendo DS / DSi platform layer.
  *
  * Same proven architecture as PICKLE FOREST DS / TREVOR TOWN DS / BUG CSI DS:

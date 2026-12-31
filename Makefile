@@ -1,5 +1,5 @@
 #---------------------------------------------------------------------------------
-# PICKLE FOREST: NEW LEAF DS - 튀어나와요 피클의 숲 DS v1.0.0 (Nintendo DS / DSi)
+# PICKLE FOREST: NEW LEAF DS+ - 튀어나와요 피클의 숲 DS+ v1.1.0 (Nintendo DS / DSi, GX hardware 3D)
 # Standard devkitARM + libnds v2 Makefile.
 #
 # Host-side targets (no devkitARM needed):
@@ -21,7 +21,7 @@ endif
 
 GAME_TITLE     := PICKLE NEWLEAF
 GAME_SUBTITLE1 := Pickle Forest: New Leaf DS - rolling-log life sim
-GAME_SUBTITLE2 := v1.0.0 Korean Edition
+GAME_SUBTITLE2 := v1.1.0 Korean Edition
 
 include $(DEVKITARM)/ds_rules
 

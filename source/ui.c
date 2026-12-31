@@ -286,7 +286,7 @@ void ui_render_title_top(const Game *g, uint16_t *fb)
     gfx_fill_round_rect(fb, 23, 17, 210, 60, 9, RGB8(24, 44, 86));
     gfx_text_center(fb, 128, 22, "튀어나와요", C_GOLD, 2);
     gfx_text_center(fb, 128, 44, "피클의 숲 DS", C_WHITE, 2);
-    gfx_text_center(fb, 128, 66, "PICKLE FOREST: NEW LEAF DS v1.0.0", RGB8(170, 216, 250), 1);
+    gfx_text_center(fb, 128, 66, "PICKLE FOREST: NEW LEAF DS+ v1.1.0", RGB8(170, 216, 250), 1);
     gfx_text_center_shadow(fb, 128, 90, "\"우리는 다 만들지 않는다. 우리는 조합한다.\"", C_WHITE, RGB8(30, 60, 110), 1);
     if (g->pet.linked) gfx_text(fb, 6, 104, "트래버 펫 링크 O", RGB8(255, 200, 240), 1);
     if (g->forest.linked) gfx_text(fb, 6, 116, "피클의 숲 링크 O", RGB8(180, 240, 200), 1);
@@ -396,8 +396,8 @@ void ui_render_cutscene_bottom(const Game *g, uint16_t *fb)
 void ui_render_credits_bottom(const Game *g, uint16_t *fb)
 {
     static const char *const lines[] = {
-        "튀어나와요 피클의 숲 DS",
-        "PICKLE FOREST: NEW LEAF DS v1.0.0",
+        "튀어나와요 피클의 숲 DS+",
+        "PICKLE FOREST: NEW LEAF DS+ v1.1.0",
         "",
         "기획 · 개발 · 디자인",
         "트래버 × 권은우",
