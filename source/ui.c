@@ -204,9 +204,7 @@ static void draw_wrapped(uint16_t *fb, int x, int y, int maxw, const char *text,
 }
 static void draw_hearts(uint16_t *fb, int x, int y, int n)
 {
-    char b[16];
     int i;
-    for (i = 0; i < n; i++) b[i] = 'x';
     for (i = 0; i < n; i++) {
         gfx_fill_circle(fb, x + i * 8, y + 4, 3, RGB8(255, 110, 150));
         gfx_fill_circle(fb, x + i * 8 + 4, y + 4, 3, RGB8(255, 110, 150));
