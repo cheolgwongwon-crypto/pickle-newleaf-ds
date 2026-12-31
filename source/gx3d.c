@@ -55,8 +55,8 @@
 #define PK_KX    4730
 
 /* ------------------------------------------------------ rolling log ----- */
-#define BEND_D0  4096   /* 1.0 unit ahead of the camera: still flat */
-#define BEND_K   143    /* 0.035 (Q12) curvature per unit^2        */
+#define BEND_D0  3072   /* 0.75 unit ahead of the camera: still flat */
+#define BEND_K   184    /* 0.045 (Q12) curvature per unit^2          */
 
 /* --------------------------------------------------------------- fog ---- */
 #define FOG_SHIFT 4
@@ -409,8 +409,9 @@ static void draw_ground(const Game *g, int season, int frames)
                 if (k1s != k0s) break;
                 tx1++;
             }
+            if (tx1 - tx > 2) tx1 = tx + 2;   /* keep a tile-scale dither pattern */
             if (k0 == T_WATER) {
-                int nl0 = kind_at(g, tx == -8 ? tx : tx, ty - 1);
+                int nl0 = kind_at(g, tx, ty - 1);
                 int nl1 = kind_at(g, tx1 - 1, ty - 1);
                 foam = (nl0 != T_WATER || nl1 != T_WATER) ? 1 : 0;
             }
@@ -1039,8 +1040,8 @@ static void emit_shadows(void)
     int i;
     for (i = 0; i < sh_n; i++) {
         int x = sh_x[i], z = sh_z[i], r = sh_r[i];
-        int y = bend_q(z) + (z > camz_q ? 26 : ((camz_q - z) >> 9) + 26);
         int rz = (r * 7) >> 4;
+        int y = bend_q(z + rz) + 26;
         glColor(RGB15(0, 0, 6));
         vv(x - r, y, z - rz); vv(x + r, y, z - rz); vv(x + r, y, z + rz); vv(x - r, y, z + rz);
     }
@@ -1058,11 +1059,11 @@ static void emit_glows(void)
 static int fog_density(int i)
 {
     /* 15-bit Z-buffer depth index: 0..16 -> clear (near), 17..20 -> fade to the sky */
-    if (i <= 16) return 0;
-    if (i == 17) return 30;
-    if (i == 18) return 75;
-    if (i == 19) return 108;
-    return 127;
+    if (i <= 17) return 0;
+    if (i == 18) return 22;
+    if (i == 19) return 60;
+    if (i == 20) return 92;
+    return 108;
 }
 
 void gx3d_render(const Game *g)
@@ -1083,8 +1084,9 @@ void gx3d_render(const Game *g)
     if (last_zone != zone || g->camera_snap || !cam_init) {
         cam_x_q = px3; cam_z_q = pz3; last_zone = zone; cam_init = 1;
     } else {
-        cam_x_q += (px3 - cam_x_q) >> 2;
-        cam_z_q += (pz3 - cam_z_q) >> 3;
+        int dx = px3 - cam_x_q, dz = pz3 - cam_z_q;
+        cam_x_q += (dx + (dx >= 0 ? 2 : -2)) >> 2;
+        cam_z_q += (dz + (dz >= 0 ? 3 : -3)) >> 3;
     }
     camz_q = cam_z_q;
 
@@ -1218,7 +1220,7 @@ void gx3d_render(const Game *g)
 
     /* ================= translucent ground shadows ================= */
     if (sh_n > 0) {
-        glPolyFmt(POLY_ALPHA(14) | POLY_CULL_NONE | POLY_FOG | POLY_ID(0));
+        glPolyFmt(POLY_ALPHA(13) | POLY_CULL_NONE | POLY_FOG | POLY_ID(0));
         glBegin(GL_QUADS);
         emit_shadows();
         glEnd();
