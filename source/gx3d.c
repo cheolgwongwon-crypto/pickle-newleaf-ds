@@ -759,7 +759,7 @@ static void draw_pwp_kind(int kind, int x, int z, int night, int frames)
             add_shadow(x - 450, z - 200, 1300);
             break; }
         case PWP_LIGHTHOUSE: {
-            int a = (frames * 5) & 32767;
+            int a = (frames * 6 + 11000) & 32767;
             int dx = sinLerp(a), dz = cosLerp(a);
             int ly = y + 2850;
             int fx = x + ((dx * 12288) >> 12), fz = z + ((dz * 12288) >> 12);
@@ -1253,14 +1253,6 @@ void gx3d_render(const Game *g)
     glTexCoord2t16(inttot16(256), inttot16(0));   vv(4096, 4096, -1);
     glTexCoord2t16(inttot16(256), inttot16(192)); vv(4096, -4096, -1);
     glTexCoord2t16(inttot16(0), inttot16(192));   vv(-4096, -4096, -1);
-    glEnd();
-
-    /* DEBUG translucent quad (clip space, center) */
-    glBindTexture(0, 0);
-    glPolyFmt(POLY_ALPHA(14) | POLY_CULL_NONE | POLY_ID(2));
-    glBegin(GL_QUADS);
-    glColor(RGB15(31, 0, 0));
-    vv(-2048, -2048, -2); vv(2048, -2048, -2); vv(2048, 2048, -2); vv(-2048, 2048, -2);
     glEnd();
 
     glFlush(0);
