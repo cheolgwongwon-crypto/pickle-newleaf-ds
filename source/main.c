@@ -310,7 +310,8 @@ int main(void)
             game_render_bottom(&game_data, (uint16_t *)bot_fb);
             DC_FlushRange(bot_fb, FB_BYTES);
             if (!in3d) { gx3d_enter(); in3d = 1; }
-            gx3d_render(&game_data);            /* draws the 3D frame + HUD, glFlush() waits for VBlank */
+            gx3d_render(&game_data);            /* builds the 3D frame + HUD, requests swap (glFlush) */
+            swiWaitForVBlank();                 /* swap happens here */
             dmaCopyWords(3, bot_fb, BG_GFX_SUB, FB_BYTES);
         } else {
             if (in3d) { gx3d_leave(); in3d = 0; }
