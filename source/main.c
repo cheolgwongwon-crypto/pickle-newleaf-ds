@@ -21,6 +21,7 @@
 
 #include "game.h"
 #include "clock60.h"
+#include "gx3d.h"
 
 #define FB_BYTES (SCREEN_W * SCREEN_H * 2)
 #define CLOCK_MAX_FRAMES CLOCK60_MAX_FRAMES
@@ -225,6 +226,7 @@ int main(void)
     int i;
     int last_sound_on;
     int sd_ok;
+    int in3d = 0;
     uint32_t frame_count = 0;
     GameInput in;
     touchPosition tp;
@@ -302,13 +304,24 @@ int main(void)
             voices_update();
         }
 
-        game_render_top(&game_data, (uint16_t *)top_fb);
-        game_render_bottom(&game_data, (uint16_t *)bot_fb);
-        DC_FlushRange(top_fb, FB_BYTES);
-        DC_FlushRange(bot_fb, FB_BYTES);
-        swiWaitForVBlank();
-        dmaCopyWords(3, top_fb, BG_GFX, FB_BYTES);
-        dmaCopyWords(3, bot_fb, BG_GFX_SUB, FB_BYTES);
+        /* top screen: REAL GX hardware 3D world (+ textured HUD overlay) while
+         * playing; title / cutscenes / credits keep the 2D bitmap artwork. */
+        if (game_data.state == ST_PLAY && !game_data.cs.active && game_data.bot_mode != BOT_CREDITS) {
+            game_render_bottom(&game_data, (uint16_t *)bot_fb);
+            DC_FlushRange(bot_fb, FB_BYTES);
+            if (!in3d) { gx3d_enter(); in3d = 1; }
+            gx3d_render(&game_data);            /* draws the 3D frame + HUD, glFlush() waits for VBlank */
+            dmaCopyWords(3, bot_fb, BG_GFX_SUB, FB_BYTES);
+        } else {
+            if (in3d) { gx3d_leave(); in3d = 0; }
+            game_render_top(&game_data, (uint16_t *)top_fb);
+            game_render_bottom(&game_data, (uint16_t *)bot_fb);
+            DC_FlushRange(top_fb, FB_BYTES);
+            DC_FlushRange(bot_fb, FB_BYTES);
+            swiWaitForVBlank();
+            dmaCopyWords(3, top_fb, BG_GFX, FB_BYTES);
+            dmaCopyWords(3, bot_fb, BG_GFX_SUB, FB_BYTES);
+        }
     }
 
     if (game_data.save_available && (game_data.save_dirty || game_data.save_request))

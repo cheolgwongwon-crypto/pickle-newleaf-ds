@@ -741,6 +741,7 @@ void cutscene_skip(Game *g);
 /* UI */
 void ui_render_title_top(const Game *g, uint16_t *fb);
 void render_world_top(const Game *g, uint16_t *fb);
+void render_world_hud(const Game *g, uint16_t *fb);  /* transparent HUD pass for the GX 3D top screen */
 void render_cutscene_top(const Game *g, uint16_t *fb);
 void render_credits_top(const Game *g, uint16_t *fb);
 void ui_render_cutscene_bottom(const Game *g, uint16_t *fb);

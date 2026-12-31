@@ -1397,7 +1397,7 @@ static void pf_pill(uint16_t *fb, int x, int y, int w, int h, uint16_t fill, uin
     gfx_fill_round_rect(fb, x + 1, y + 1, w - 2, h - 2, r > 1 ? r - 1 : 1, fill);
 }
 
-static void render_world_overlays(uint16_t *fb, const Game *g, int phase)
+static void render_world_overlays(uint16_t *fb, const Game *g, int phase, int prompt)
 {
     char buf[128], lines[4][72];
     int w, i, nl;
@@ -1453,8 +1453,8 @@ static void render_world_overlays(uint16_t *fb, const Game *g, int phase)
         gfx_text(fb, (VIEW_W - w) / 2 + 8, 44, buf, COL_GOLD, 1);
     }
 
-    /* action prompt */
-    if (g->state == ST_PLAY && g->bot_mode == BOT_HUD && !g->dlg.active && !g->cs.active && g->act_kind != ACT_NONE) {
+    /* action prompt (the GX 3D path projects + draws its own bubble) */
+    if (prompt && g->state == ST_PLAY && g->bot_mode == BOT_HUD && !g->dlg.active && !g->cs.active && g->act_kind != ACT_NONE) {
         int sx, by, sc, z;
         z = rl_project(g->cam_x_q8, g->py, g->act_wx, g->act_wy, &sx, &by, &sc);
         if (z > 0) {
@@ -1513,28 +1513,35 @@ static void render_world_overlays(uint16_t *fb, const Game *g, int phase)
     }
 }
 
+/* 행복을 가꾸는 촌장 (branch 0): warm golden pollen / fireflies drifting over the sky.
+ * Screen-space sparkles, shared by the 2D renderer and the GX 3D HUD overlay. */
+static void draw_golden_pollen(uint16_t *fb, const Game *g)
+{
+    int i;
+    for (i = 0; i < 16; i++) {
+        uint32_t h = h32((uint32_t)(i * 733 + 29 + g->zone * 101));
+        int bx = 14 + (int)(h % 228);
+        int by = 44 + (int)((h >> 8) % 120);
+        int ph = g->frames + i * 41;
+        int x = bx + ((ph / 22 + i * 5) % 14) - 7;
+        int y = by + ((ph / 30 + i * 7) % 10) - 5 - ((ph / 140 + i) % 5);
+        int tw = (ph / 9 + i) % 8;
+        uint16_t col = (tw < 4) ? RGB8(255, 238, 150) : RGB8(255, 206, 104);
+        if (i & 1) gfx_star4(fb, x, y, 2, col);
+        else {
+            gfx_fill_circle(fb, x, y, 1, col);
+            if (tw < 3) gfx_pixel(fb, x + 1, y - 1, RGB8(255, 248, 210));
+        }
+    }
+}
+
 /* post-game rewards from the CS11 choice are drawn in the world itself */
 static void draw_postgame_fx(uint16_t *fb, const Game *g, int phase)
 {
     int i;
     if (!(g->flags & F_BELL_DONE)) return;
     if (g->cs_branch == 0) {
-        /* 행복을 가꾸는 촌장: warm golden pollen / fireflies drifting over the plaza & sky */
-        for (i = 0; i < 16; i++) {
-            uint32_t h = h32((uint32_t)(i * 733 + 29 + g->zone * 101));
-            int bx = 14 + (int)(h % 228);
-            int by = 44 + (int)((h >> 8) % 120);
-            int ph = g->frames + i * 41;
-            int x = bx + ((ph / 22 + i * 5) % 14) - 7;
-            int y = by + ((ph / 30 + i * 7) % 10) - 5 - ((ph / 140 + i) % 5);
-            int tw = (ph / 9 + i) % 8;
-            uint16_t col = (tw < 4) ? RGB8(255, 238, 150) : RGB8(255, 206, 104);
-            if (i & 1) gfx_star4(fb, x, y, 2, col);
-            else {
-                gfx_fill_circle(fb, x, y, 1, col);
-                if (tw < 3) gfx_pixel(fb, x + 1, y - 1, RGB8(255, 248, 210));
-            }
-        }
+        draw_golden_pollen(fb, g);
     } else {
         /* 수평선의 등대지기: starlight reflections on the sea horizon + boosted lighthouse beam */
         if (phase == TIME_NIGHT || phase == TIME_SUNSET) {
@@ -1588,7 +1595,27 @@ void render_world_top(const Game *g, uint16_t *fb)
     if (phase == TIME_NIGHT) gfx_dim_rect(fb, 0, 0, VIEW_W, VIEW_H, 5);
     else if (phase == TIME_SUNSET) gfx_dim_rect(fb, 0, 0, VIEW_W, VIEW_H, 2);
     draw_postgame_fx(fb, g, phase);
-    render_world_overlays(fb, g, phase);
+    render_world_overlays(fb, g, phase, 1);
+}
+
+/* ------------------------------------------------------------------------
+ * render_world_hud: ARM9 GX 3D HUD overlay pass.
+ *
+ * The real Nintendo DS 3D world is drawn by the GX hardware (source/gx3d.c);
+ * this pass fills a transparent RGB555A1 framebuffer (bit15 = alpha) with only
+ * the crisp Korean HUD (pills, banner, toast, move-in card, weather) which is
+ * then uploaded as a GL_RGBA texture and composited over the 3D scene.
+ * ------------------------------------------------------------------------ */
+void render_world_hud(const Game *g, uint16_t *fb)
+{
+    int phase = day_phase(g->day_time);
+    render_ensure_init();
+    gfx_clear(fb, 0);
+    if (g->flags & F_BELL_DONE) {
+        if (g->cs_branch == 0) draw_golden_pollen(fb, g);
+    }
+    draw_weather_world(fb, g, phase);
+    render_world_overlays(fb, g, phase, 0);
 }
 
 /* ====================================================================== */
