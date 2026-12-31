@@ -1057,8 +1057,12 @@ static void emit_glows(void)
 
 static int fog_density(int i)
 {
-    if (i >= 20) return 127;
-    return (i * 127) / 20;
+    /* 15-bit Z-buffer depth index: 0..16 -> clear (near), 17..20 -> fade to the sky */
+    if (i <= 16) return 0;
+    if (i == 17) return 30;
+    if (i == 18) return 75;
+    if (i == 19) return 108;
+    return 127;
 }
 
 void gx3d_render(const Game *g)
@@ -1247,6 +1251,23 @@ void gx3d_render(const Game *g)
     glTexCoord2t16(inttot16(256), inttot16(0));   vv(4096, 4096, -1);
     glTexCoord2t16(inttot16(256), inttot16(192)); vv(4096, -4096, -1);
     glTexCoord2t16(inttot16(0), inttot16(192));   vv(-4096, -4096, -1);
+    glEnd();
+
+    /* DEBUG: untextured red quad + textured atlas-glyph quad */
+    glBindTexture(0, 0);
+    glPolyFmt(POLY_ALPHA(31) | POLY_CULL_NONE);
+    glBegin(GL_QUADS);
+    glColor(RGB15(31, 0, 0));
+    vv(-1024, -1024, -2); vv(1024, -1024, -2); vv(1024, 1024, -2); vv(-1024, 1024, -2);
+    glEnd();
+    glBindTexture(0, tex_id);
+    glPolyFmt(POLY_ALPHA(31) | POLY_CULL_NONE);
+    glBegin(GL_QUADS);
+    glColor(RGB15(31, 31, 31));
+    glTexCoord2t16(inttot16(0), inttot16(192)); vv(1500, -500, -2);
+    glTexCoord2t16(inttot16(10), inttot16(192)); vv(2500, -500, -2);
+    glTexCoord2t16(inttot16(10), inttot16(202)); vv(2500, -1500, -2);
+    glTexCoord2t16(inttot16(0), inttot16(202)); vv(1500, -1500, -2);
     glEnd();
 
     glFlush(0);
