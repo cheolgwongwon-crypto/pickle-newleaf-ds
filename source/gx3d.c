@@ -1222,9 +1222,11 @@ void gx3d_render(const Game *g)
         emit_shadows();
         glEnd();
     }
+    /* DEBUG: big translucent red probe quad in front of the player */
+    add_glow_bb((g->px - cxp) * PXQ, 2000 + bend_q((g->py - cyp) * PXQ - 2048), (g->py - cyp) * PXQ - 2048, 1800, 255, 0, 0);
     /* ================= translucent glows / lighthouse beam ================= */
     if (glw_n > 0) {
-        glPolyFmt(POLY_ALPHA(31) | POLY_CULL_NONE | POLY_ID(1));
+        glPolyFmt(POLY_ALPHA(14) | POLY_CULL_NONE | POLY_ID(1));
         glBegin(GL_QUADS);
         emit_glows();
         glEnd();
