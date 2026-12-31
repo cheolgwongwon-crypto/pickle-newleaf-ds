@@ -55,8 +55,8 @@
 #define PK_KX    4730
 
 /* ------------------------------------------------------ rolling log ----- */
-#define BEND_D0  3072   /* 0.75 unit ahead of the camera: still flat */
-#define BEND_K   184    /* 0.045 (Q12) curvature per unit^2          */
+#define BEND_D0  4096   /* 1.0 unit ahead of the camera: still flat */
+#define BEND_K   82     /* 0.020 (Q12) curvature per unit^2         */
 
 /* --------------------------------------------------------------- fog ---- */
 #define FOG_SHIFT 4
@@ -310,45 +310,42 @@ static uint32_t gh(uint32_t a, uint32_t b)
     return v;
 }
 
-static rgb ground_col(int kind, int tx, int ty, int season, int frames, int zone, int corner, int foam)
+static rgb ground_col(int kind, int gx, int gy, int season, int frames, int zone, int foam)
 {
     int r, g, b, f;
-    uint32_t h = gh((uint32_t)(tx * 4 + corner), (uint32_t)(ty * 7 + 3));
+    uint32_t h = gh((uint32_t)gx, (uint32_t)gy);
     int d = (int)(h & 31u);
     switch (kind) {
         case T_TREE: case T_HOUSE: {
-            static const int gc[4][2][3] = {
-                { { 96, 190, 92 }, { 82, 170, 82 } },
-                { { 74, 166, 82 }, { 60, 142, 68 } },
-                { { 192, 146, 68 }, { 164, 116, 50 } },
-                { { 214, 226, 240 }, { 186, 202, 224 } }
+            static const int gc[4][3] = {
+                { 88, 172, 84 }, { 68, 152, 76 }, { 186, 136, 62 }, { 198, 212, 230 }
             };
-            r = gc[season][1][0]; g = gc[season][1][1]; b = gc[season][1][2];
+            r = gc[season][0]; g = gc[season][1]; b = gc[season][2];
             break; }
         case T_MEADOW: {
             static const int gm[4][2][3] = {
-                { { 112, 210, 104 }, { 96, 190, 96 } },
-                { { 88, 184, 92 }, { 70, 160, 78 } },
-                { { 208, 162, 76 }, { 182, 132, 56 } },
-                { { 226, 236, 248 }, { 200, 216, 236 } }
+                { { 112, 210, 104 }, { 98, 192, 96 } },
+                { { 88, 184, 92 }, { 72, 164, 80 } },
+                { { 208, 162, 76 }, { 184, 136, 58 } },
+                { { 226, 236, 248 }, { 204, 220, 238 } }
             };
-            int v = (d < 10) ? 1 : 0;
+            int v = (d < 12) ? 1 : 0;
             r = gm[season][v][0]; g = gm[season][v][1]; b = gm[season][v][2];
             break; }
         case T_GRASS: {
             static const int gc[4][2][3] = {
-                { { 106, 200, 98 }, { 88, 178, 86 } },
-                { { 82, 176, 88 }, { 64, 150, 72 } },
-                { { 200, 152, 70 }, { 172, 122, 54 } },
-                { { 222, 232, 244 }, { 194, 210, 230 } }
+                { { 106, 200, 98 }, { 90, 180, 88 } },
+                { { 82, 176, 88 }, { 66, 152, 74 } },
+                { { 200, 152, 70 }, { 174, 124, 56 } },
+                { { 222, 232, 244 }, { 196, 212, 232 } }
             };
-            int v = (d < 8) ? 1 : 0;
+            int v = (d < 10) ? 1 : 0;
             r = gc[season][v][0]; g = gc[season][v][1]; b = gc[season][v][2];
             break; }
-        case T_STONE:
-            if (((tx + ty) & 1) == 0) { r = 204; g = 202; b = 188; }
-            else { r = 186; g = 186; b = 172; }
-            break;
+        case T_STONE: {
+            int v = 194 + (d >> 1);
+            r = v; g = v - 2; b = v - 16;
+            break; }
         case T_DIRT: r = 212; g = 182; b = 132; break;
         case T_SOIL: r = 146; g = 110; b = 80; break;
         case T_SAND: r = 242; g = 226; b = 170; break;
@@ -356,20 +353,20 @@ static rgb ground_col(int kind, int tx, int ty, int season, int frames, int zone
         case T_PIER: r = 212; g = 168; b = 116; break;
         case T_RAIL: r = 118; g = 104; b = 94; break;
         default: case T_WATER: {
-            int wv = ((tx * 3 + ty * 5 + (frames >> 3)) & 7);
+            int wv = ((gx * 2 + gy * 3 + (frames >> 3)) & 7);
             if (foam) { r = 214; g = 240; b = 255; break; }
             if (zone == ZONE_ISLAND) {
-                r = 44; g = 184; b = 200;
-                if (wv == 0) { r += 26; g += 30; b += 24; }
-                else if (wv >= 5) { r -= 8; g -= 14; b -= 14; }
+                r = 46; g = 186; b = 202;
+                if (wv == 0) { r += 18; g += 20; b += 16; }
+                else if (wv >= 5) { r -= 4; g -= 8; b -= 8; }
             } else {
-                r = 66; g = 142; b = 226;
-                if (wv == 0) { r += 42; g += 46; b += 24; }
-                else if (wv >= 5) { r -= 10; g -= 16; b -= 18; }
+                r = 68; g = 144; b = 226;
+                if (wv == 0) { r += 26; g += 28; b += 16; }
+                else if (wv >= 5) { r -= 5; g -= 10; b -= 12; }
             }
             break; }
     }
-    f = 232 + d;   /* 232..263 : subtle per-vertex dither */
+    f = (kind == T_WATER) ? 256 : (234 + d);   /* subtle per-vertex dither */
     r = clamp255((r * f) >> 8);
     g = clamp255((g * f) >> 8);
     b = clamp255((b * f) >> 8);
@@ -421,11 +418,11 @@ static void draw_ground(const Game *g, int season, int frames)
             if (xr > 31600) xr = 31600;
             if (xl < xr) {
                 txl = (tx < -8) ? -8 : tx;
-                txr = (tx1 > w + 8) ? w + 7 : tx1 - 1;
-                c_tl = ground_col(k0, txl, ty, season, frames, zone, 0, foam);
-                c_tr = ground_col(k0, txr, ty, season, frames, zone, 1, foam);
-                c_br = ground_col(k0, txr, ty + 1, season, frames, zone, 2, 0);
-                c_bl = ground_col(k0, txl, ty + 1, season, frames, zone, 3, 0);
+                txr = (tx1 > w + 8) ? w + 8 : tx1;
+                c_tl = ground_col(k0, txl, ty, season, frames, zone, foam);
+                c_tr = ground_col(k0, txr, ty, season, frames, zone, foam);
+                c_br = ground_col(k0, txr, ty + 1, season, frames, zone, 0);
+                c_bl = ground_col(k0, txl, ty + 1, season, frames, zone, 0);
                 glColor(c_tl); vv(xl, yt, zt);
                 glColor(c_tr); vv(xr, yt, zt);
                 glColor(c_br); vv(xr, yb, zb);
@@ -762,12 +759,12 @@ static void draw_pwp_kind(int kind, int x, int z, int night, int frames)
             add_shadow(x - 450, z - 200, 1300);
             break; }
         case PWP_LIGHTHOUSE: {
-            int a = (frames * 3) & 32767;
+            int a = (frames * 5) & 32767;
             int dx = sinLerp(a), dz = cosLerp(a);
             int ly = y + 2850;
-            int fx = x + ((dx * 9011) >> 12), fz = z + ((dz * 9011) >> 12);
-            int pxn = (-(dz * 150)) >> 12, pzn = (dx * 150) >> 12;
-            int pxf = (-(dz * 760)) >> 12, pzf = (dx * 760) >> 12;
+            int fx = x + ((dx * 12288) >> 12), fz = z + ((dz * 12288) >> 12);
+            int pxn = (-(dz * 180)) >> 12, pzn = (dx * 180) >> 12;
+            int pxf = (-(dz * 950)) >> 12, pzf = (dx * 950) >> 12;
             box_lit(x - 850, y, z - 850, x + 850, y + 620, z + 850, 244, 242, 232);
             box_lit(x - 700, y + 620, z - 700, x + 700, y + 1250, z + 700, 222, 74, 62);
             box_lit(x - 620, y + 1250, z - 620, x + 620, y + 2350, z + 620, 244, 242, 232);
@@ -775,7 +772,7 @@ static void draw_pwp_kind(int kind, int x, int z, int night, int frames)
             quad_emis(255, 244, 160, x - 380, x + 380, y + 2560, y + 3160, z + 524);
             quad_emis(255, 244, 160, x - 380, x + 380, y + 2560, y + 3160, z - 524);
             pyr_lit(x, y + 3350, z, y + 4020, 660, 222, 74, 62);
-            add_glow_quad(x, ly - 140, z, x, ly + 140, z, fx, ly + 720, fz, fx, ly - 720, fz, 255, 244, 170);
+            add_glow_quad(x, ly - 170, z, x, ly + 170, z, fx, ly + 950, fz, fx, ly - 950, fz, 255, 246, 180);
             add_glow_quad(x - pxn, ly, z - pzn, x + pxn, ly, z + pzn,
                           fx + pxf, ly, fz + pzf, fx - pxf, ly, fz - pzf, 255, 244, 170);
             add_glow_bb(x, ly, z, 720, 255, 240, 160);
@@ -1227,7 +1224,7 @@ void gx3d_render(const Game *g)
     }
     /* ================= translucent glows / lighthouse beam ================= */
     if (glw_n > 0) {
-        glPolyFmt(POLY_ALPHA(11) | POLY_CULL_NONE | POLY_ID(1));
+        glPolyFmt(POLY_ALPHA(14) | POLY_CULL_NONE | POLY_ID(1));
         glBegin(GL_QUADS);
         emit_glows();
         glEnd();
