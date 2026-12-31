@@ -1255,6 +1255,14 @@ void gx3d_render(const Game *g)
     glTexCoord2t16(inttot16(0), inttot16(192));   vv(-4096, -4096, -1);
     glEnd();
 
+    /* DEBUG translucent quad (clip space, center) */
+    glBindTexture(0, 0);
+    glPolyFmt(POLY_ALPHA(14) | POLY_CULL_NONE | POLY_ID(2));
+    glBegin(GL_QUADS);
+    glColor(RGB15(31, 0, 0));
+    vv(-2048, -2048, -2); vv(2048, -2048, -2); vv(2048, 2048, -2); vv(-2048, 2048, -2);
+    glEnd();
+
     glFlush(0);
 }
 
